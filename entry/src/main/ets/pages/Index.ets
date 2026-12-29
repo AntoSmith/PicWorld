@@ -17,10 +17,45 @@ const CATEGORIES: CategoryItem[] = [
   // { title: 'Cosplay', key: 'cos' },
 ];
 
+class ImageDataSource implements IDataSource {
+  private items: ImageItem[] = [];
+  private listeners: Set<DataChangeListener> = new Set<DataChangeListener>();
+
+  totalCount(): number {
+    return this.items.length;
+  }
+
+  getData(index: number): ImageItem {
+    return this.items[index];
+  }
+
+  registerDataChangeListener(listener: DataChangeListener): void {
+    this.listeners.add(listener);
+  }
+
+  unregisterDataChangeListener(listener: DataChangeListener): void {
+    this.listeners.delete(listener);
+  }
+
+  reset(items: ImageItem[]): void {
+    this.items = items;
+    this.listeners.forEach((listener: DataChangeListener) => listener.onDataReloaded());
+  }
+
+  append(items: ImageItem[]): void {
+    for (const item of items) {
+      const index: number = this.items.length;
+      this.items.push(item);
+      this.listeners.forEach((listener: DataChangeListener) => listener.onDataAdd(index));
+    }
+  }
+}
+
 @Entry
 @Component
 struct Index {
-  @State imageList: ImageItem[] = [];
+  private imageList: ImageDataSource = new ImageDataSource();
+  @State isEmpty: boolean = true;
   @State isLoading: boolean = false;
   @State currentTabIndex: number = 0;
 
@@ -47,10 +82,11 @@ struct Index {
       }
 
       if (isRefresh) {
-        this.imageList = newImages;
+        this.imageList.reset(newImages);
       } else {
-        this.imageList = this.imageList.concat(newImages);
+        this.imageList.append(newImages);
       }
+      this.isEmpty = this.imageList.totalCount() === 0;
     } catch (error) {
       
       let msg: string = 'Failed to load, please try again later';
@@ -75,7 +111,8 @@ struct Index {
             .onClick(() => {
               if (this.currentTabIndex !== idx) {
                 this.currentTabIndex = idx;
-                this.imageList = [];
+                this.imageList.reset([]);
+                this.isEmpty = true;
                 this.loadData(true);
               }
             })
@@ -96,7 +133,7 @@ struct Index {
       this.CustomTabs(CATEGORIES)
 
       List({ space: 10 }) {
-        ForEach(this.imageList, (img: ImageItem) => {
+        LazyForEach(this.imageList, (img: ImageItem) => {
           ListItem() {
             ImageCard({ imageItem: img })
           }
@@ -106,7 +143,7 @@ struct Index {
       .layoutWeight(1)
       .padding({ left: 5, right: 5, top: 10 })
 
-      if (this.isLoading && this.imageList.length === 0) {
+      if (this.isLoading && this.isEmpty) {
         Column() {
           Progress({ value: 0, type: ProgressType.Ring }).width(40).height(40).color(0x007DFF)
           
